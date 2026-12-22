@@ -23,20 +23,34 @@
   // La página de anexos no dice a qué licitación pertenece. Se toma aquí,
   // que es por donde se pasa antes, y se deja guardado para el otro lado.
   function recordarLicitacion() {
-    var cod = (location.search.match(/idlicitacion=([^&]+)/i) || [])[1];
-    var texto = document.body ? document.body.innerText : "";
-    if (!cod) {
-      var m = texto.match(/\b\d{3,8}-\d{1,5}-[A-Z]{1,3}\d{2}\b/);
-      cod = m ? m[0] : "";
-    }
-    var nombre = "";
-    var h = document.querySelector("#lblNombreAdquisicion, .nombreLicitacion, h1, h2");
-    if (h) nombre = (h.innerText || "").trim();
-    if (cod) {
-      try {
-        chrome.storage.local.set({ ultima: { codigo: decodeURIComponent(cod), nombre: nombre } });
-      } catch (e) { /* si falla, los archivos van a Descargas sin carpeta */ }
-    }
+    // El código puede venir en la dirección, pero Mercado Público la
+    // reemplaza enseguida por una con un token, así que casi siempre hay
+    // que sacarlo del texto de la página. Se reintenta un rato porque la
+    // ficha termina de armarse después de cargar.
+    var intentos = 0;
+    var reloj = setInterval(function () {
+      var cod = (location.search.match(/idlicitacion=([^&]+)/i) || [])[1] || "";
+      var texto = document.body ? document.body.innerText : "";
+      if (!cod) {
+        var m = texto.match(/\b\d{3,8}-\d{1,5}-[A-Z]{1,3}\d{2}\b/);
+        cod = m ? m[0] : "";
+      }
+      if (cod) {
+        clearInterval(reloj);
+        var nombre = "";
+        var n = texto.match(/\n\s*([^\n]{10,160})\s*\n/);
+        var h = document.querySelector("#lblFicha1Nombre, #lblNombreAdquisicion, h1, h2");
+        if (h && (h.innerText || "").trim().length > 5) nombre = h.innerText.trim();
+        else if (n) nombre = n[1].trim();
+        try {
+          chrome.storage.local.set({
+            ultima: { codigo: decodeURIComponent(cod), nombre: nombre }
+          });
+        } catch (e) { /* sin esto, los archivos van a Descargas sin carpeta */ }
+      } else if (++intentos > 30) {
+        clearInterval(reloj);
+      }
+    }, 500);
   }
 
   // --------------------------------------------------------------- anexos
