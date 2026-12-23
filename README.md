@@ -1,3 +1,5 @@
+**AVISO — este repositorio ya no es la fuente.** La extension vigente se descarga desde el propio radar, en https://radar.automatizacionyrobotica.cl/extension , donde ademas estan las instrucciones de instalacion paso a paso. Lo que hay aqui quedo congelado y puede estar atrasado: no lo uses para instalar.
+
 # Descarga de anexos — Mercado Público
 
 Extensión de Chrome para quienes trabajan con licitaciones públicas de
