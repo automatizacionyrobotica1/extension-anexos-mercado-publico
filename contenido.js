@@ -141,16 +141,96 @@
         })();
       });
     });
+
+    return boton;
   }
 
-  if (ES_FICHA) recordarLicitacion();
+  // Cuando el radar abre la ficha deja la marca #radar-descargar. Se anota
+  // y se entra solo a los anexos, para que la persona no tenga que buscar
+  // el clip.
+  //
+  // La marca NO puede mirarse solo en la dirección: Mercado Público la
+  // reemplaza por una con token (?qs=...) apenas carga, y en esa segunda
+  // vuelta el guion se ejecuta otra vez ya sin el #. Por eso se guarda en
+  // el almacenamiento y desde ahí se lee. Esto era lo que obligaba al
+  // segundo clic: la ficha se abría y se quedaba esperando.
+  var VIDA_MARCA = 5 * 60000;
+
+  function marcarDelRadar() {
+    if (/radar-descargar/.test(location.hash)) {
+      try { chrome.storage.local.set({ auto: Date.now() }); } catch (e) {}
+      return true;
+    }
+    return false;
+  }
+
+  function siVieneDelRadar(hacer) {
+    if (marcarDelRadar()) { hacer(); return; }
+    try {
+      chrome.storage.local.get("auto", function (d) {
+        var t = d && d.auto;
+        if (t && Date.now() - t < VIDA_MARCA) hacer();
+      });
+    } catch (e) { /* sin marca, queda el camino a mano */ }
+  }
+
+  // El clip no siempre tiene el mismo id según el tipo de adquisición, así
+  // que se busca por lo que hace, no por cómo se llama.
+  function botonAnexos() {
+    var b = document.getElementById("imgAdjuntos");
+    if (b) return b;
+    var todos = document.querySelectorAll("a[onclick],input[onclick],img[onclick],a[href]");
+    for (var i = 0; i < todos.length; i++) {
+      var q = (todos[i].getAttribute("onclick") || "") +
+              " " + (todos[i].getAttribute("href") || "");
+      if (/ViewAttachment/i.test(q)) return todos[i];
+    }
+    return null;
+  }
+
+  function entrarAnexos() {
+    var b = botonAnexos();
+    if (!b || b.disabled) return false;
+    var q = (b.getAttribute("onclick") || "") + " " + (b.getAttribute("href") || "");
+    var m = /['"]([^'"]*ViewAttachment[^'"]*)['"]/i.exec(q);
+    if (m) {
+      location.href = new URL(m[1], location.href).href;
+      return true;
+    }
+    // Sin dirección a la vista, se pulsa el clip como lo haría la persona.
+    try { b.click(); return true; } catch (e) { return false; }
+  }
+
+  if (ES_FICHA) {
+    recordarLicitacion();
+    siVieneDelRadar(function () {
+      var esperas = 0;
+      var relojF = setInterval(function () {
+        if (entrarAnexos() || ++esperas > 40) clearInterval(relojF);
+      }, 500);
+    });
+  }
   if (ES_ANEXOS) {
     // El listado llega por JavaScript, así que puede tardar en aparecer.
     var intentos = 0;
     var reloj = setInterval(function () {
       if (lupas().length || ++intentos > 40) {
         clearInterval(reloj);
-        if (lupas().length) arrancar();
+        if (lupas().length) {
+          var boton = arrancar();
+          // Si se llegó desde el radar, se descarga sin pedir otro clic.
+          // La marca caduca a los cinco minutos: si alguien vuelve a esta
+          // página más tarde, no debe arrancar sola.
+          try {
+            chrome.storage.local.get("auto", function (d) {
+              var t = d && d.auto;
+              if (t && Date.now() - t < VIDA_MARCA && boton) {
+                chrome.storage.local.remove("auto");
+                boton.click();
+              }
+            });
+          } catch (e) { /* sin arranque automático, queda el botón */ }
+        }
       }
     }, 500);
   }
